@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">Recharge Hub</string>
+    <string name="brand_tagline">Recharge. Pay. Enjoy.</string>
+    <string name="brand_creator">MADE BY KIRUU</string>
+    <string name="demo_mode_badge">DEMO SANDBOX MODE</string>
+    <string name="demo_mode_disclaimer">Simulated provider &amp; test wallet only. No real carrier recharge or money settlement occurs without live backend credentials.</string>
+    <string name="sign_in_with_google">Sign in with Google</string>
+    <string name="error_generic_network">Unable to reach Recharge Hub servers. Please check your connection and try again.</string>
+    <string name="error_invalid_phone">Enter a valid 10-digit Indian mobile number starting with 6-9.</string>
+</resources>

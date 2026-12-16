@@ -1,0 +1,6 @@
+{
+  "name": "Recharge Hub",
+  "description": "Recharge Hub — Mobile recharge, DTH, utility bill payments, digital wallet, and admin console. Recharge. Pay. Enjoy.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

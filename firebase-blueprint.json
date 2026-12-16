@@ -1,0 +1,201 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated customer profile and digital wallet summary.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the user." },
+        "displayName": { "type": "string", "description": "Display name." },
+        "email": { "type": "string", "description": "Verified email address." },
+        "phoneNumber": { "type": "string", "description": "Customer mobile number." },
+        "walletBalancePaise": { "type": "integer", "description": "Wallet balance in paise." },
+        "phoneVerified": { "type": "boolean", "description": "Whether phone OTP verification is complete." },
+        "kycVerified": { "type": "boolean", "description": "Whether basic KYC is verified." },
+        "preferredCircle": { "type": "string", "description": "Default telecom circle." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["userId", "displayName", "email", "walletBalancePaise", "phoneVerified", "kycVerified", "createdAt", "updatedAt"]
+    },
+    "RechargeOrder": {
+      "title": "RechargeOrder",
+      "description": "Recharge or utility bill payment transaction record with idempotency and status tracking.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "serviceType": { "type": "string", "enum": ["MOBILE_PREPAID", "MOBILE_POSTPAID", "DTH", "DATA_CARD", "ELECTRICITY", "GAS", "BROADBAND"] },
+        "operatorName": { "type": "string" },
+        "circle": { "type": "string" },
+        "subscriberNumber": { "type": "string" },
+        "planTitle": { "type": "string" },
+        "amountPaise": { "type": "integer" },
+        "discountPaise": { "type": "integer" },
+        "payablePaise": { "type": "integer" },
+        "couponCode": { "type": "string" },
+        "paymentMethod": { "type": "string", "enum": ["WALLET", "RAZORPAY_UPI", "RAZORPAY_CARD", "RAZORPAY_NETBANKING"] },
+        "paymentRef": { "type": "string" },
+        "providerRef": { "type": "string" },
+        "idempotencyKey": { "type": "string" },
+        "status": { "type": "string", "enum": ["INITIATED", "PENDING", "SUCCESS", "FAILED", "REVERSED"] },
+        "mode": { "type": "string", "enum": ["DEMO_SANDBOX", "LIVE_VERIFIED"] },
+        "statusMessage": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "serviceType", "operatorName", "subscriberNumber", "amountPaise", "discountPaise", "payablePaise", "paymentMethod", "idempotencyKey", "status", "mode", "createdAt", "updatedAt"]
+    },
+    "WalletLedgerEntry": {
+      "title": "WalletLedgerEntry",
+      "description": "Append-only wallet credit/debit/refund ledger entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "entryType": { "type": "string", "enum": ["CREDIT_ADD_MONEY", "DEBIT_RECHARGE", "CREDIT_REFUND", "ADMIN_ADJUSTMENT"] },
+        "amountPaise": { "type": "integer" },
+        "balanceAfterPaise": { "type": "integer" },
+        "paymentMethod": { "type": "string" },
+        "referenceId": { "type": "string" },
+        "description": { "type": "string" },
+        "mode": { "type": "string", "enum": ["DEMO_SANDBOX", "LIVE_VERIFIED"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "entryType", "amountPaise", "balanceAfterPaise", "referenceId", "description", "mode", "createdAt"]
+    },
+    "CouponOffer": {
+      "title": "CouponOffer",
+      "description": "Promotional coupon or cashback offer managed by admins.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "discountPaise": { "type": "integer" },
+        "minOrderPaise": { "type": "integer" },
+        "serviceScope": { "type": "string" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "title", "description", "discountPaise", "minOrderPaise", "serviceScope", "active", "createdAt", "updatedAt"]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "Customer notification item.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "category": { "type": "string", "enum": ["RECHARGE", "WALLET", "OFFER", "SECURITY", "SUPPORT"] },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "body", "category", "read", "createdAt", "updatedAt"]
+    },
+    "RefundRequest": {
+      "title": "RefundRequest",
+      "description": "Customer refund request or admin-initiated reversal.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "rechargeId": { "type": "string" },
+        "amountPaise": { "type": "integer" },
+        "reason": { "type": "string" },
+        "status": { "type": "string", "enum": ["REQUESTED", "APPROVED", "PROCESSED", "REJECTED"] },
+        "adminNote": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "rechargeId", "amountPaise", "reason", "status", "createdAt", "updatedAt"]
+    },
+    "SupportTicket": {
+      "title": "SupportTicket",
+      "description": "Customer support inquiry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "subject": { "type": "string" },
+        "message": { "type": "string" },
+        "relatedTxId": { "type": "string" },
+        "status": { "type": "string", "enum": ["OPEN", "IN_PROGRESS", "RESOLVED", "CLOSED"] },
+        "adminReply": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "subject", "message", "status", "createdAt", "updatedAt"]
+    },
+    "AdminConfig": {
+      "title": "AdminConfig",
+      "description": "Provider adapter, sandbox/live mode, and commission settings.",
+      "type": "object",
+      "properties": {
+        "providerName": { "type": "string" },
+        "sandboxMode": { "type": "boolean" },
+        "backendBaseUrl": { "type": "string" },
+        "jioCommissionBps": { "type": "integer" },
+        "airtelCommissionBps": { "type": "integer" },
+        "viCommissionBps": { "type": "integer" },
+        "bsnlCommissionBps": { "type": "integer" },
+        "utilityFeePaise": { "type": "integer" },
+        "updatedBy": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["providerName", "sandboxMode", "jioCommissionBps", "airtelCommissionBps", "viCommissionBps", "bsnlCommissionBps", "utilityFeePaise", "updatedBy", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable admin action audit log.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string" },
+        "actorEmail": { "type": "string" },
+        "action": { "type": "string" },
+        "targetCollection": { "type": "string" },
+        "targetId": { "type": "string" },
+        "details": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "actorEmail", "action", "targetCollection", "targetId", "details", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Customer profile and wallet balance isolated to owner and admins."
+    },
+    "/users/{userId}/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/AppNotification" },
+      "description": "User-scoped notifications."
+    },
+    "/recharges/{txId}": {
+      "schema": { "$ref": "#/entities/RechargeOrder" },
+      "description": "Recharge and utility payment orders."
+    },
+    "/wallet_ledger/{entryId}": {
+      "schema": { "$ref": "#/entities/WalletLedgerEntry" },
+      "description": "Append-only wallet ledger entries."
+    },
+    "/coupons/{couponId}": {
+      "schema": { "$ref": "#/entities/CouponOffer" },
+      "description": "Promotional coupons readable by signed-in users and managed by admins."
+    },
+    "/refund_requests/{refundId}": {
+      "schema": { "$ref": "#/entities/RefundRequest" },
+      "description": "Customer refund requests and admin processing."
+    },
+    "/support_tickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/SupportTicket" },
+      "description": "Customer support tickets."
+    },
+    "/admin_config/{configId}": {
+      "schema": { "$ref": "#/entities/AdminConfig" },
+      "description": "Admin-only provider and commission configuration."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable admin audit log entries."
+    }
+  }
+}

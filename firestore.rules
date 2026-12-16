@@ -1,0 +1,359 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: Default Deny All
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL PRIMITIVES ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        (request.auth.token.email_verified == true && request.auth.token.email == 'chakub93@gmail.com') ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // --- ENTITY VALIDATION HELPERS ---
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+             data.walletBalancePaise is int && data.walletBalancePaise >= 0 && data.walletBalancePaise <= 10000000 &&
+             data.phoneVerified is bool &&
+             data.kycVerified is bool &&
+             (!('phoneNumber' in data) || (data.phoneNumber is string && data.phoneNumber.size() <= 20)) &&
+             (!('preferredCircle' in data) || (data.preferredCircle is string && data.preferredCircle.size() <= 60)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidRechargeOrder(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.serviceType in ['MOBILE_PREPAID', 'MOBILE_POSTPAID', 'DTH', 'DATA_CARD', 'ELECTRICITY', 'GAS', 'BROADBAND'] &&
+             data.operatorName is string && data.operatorName.size() >= 1 && data.operatorName.size() <= 60 &&
+             (!('circle' in data) || (data.circle is string && data.circle.size() <= 60)) &&
+             data.subscriberNumber is string && data.subscriberNumber.size() >= 4 && data.subscriberNumber.size() <= 30 &&
+             (!('planTitle' in data) || (data.planTitle is string && data.planTitle.size() <= 120)) &&
+             data.amountPaise is int && data.amountPaise >= 100 && data.amountPaise <= 10000000 &&
+             data.discountPaise is int && data.discountPaise >= 0 && data.discountPaise <= data.amountPaise &&
+             data.payablePaise is int && data.payablePaise >= 0 && data.payablePaise <= data.amountPaise &&
+             (!('couponCode' in data) || (data.couponCode is string && data.couponCode.size() <= 32)) &&
+             data.paymentMethod in ['WALLET', 'RAZORPAY_UPI', 'RAZORPAY_CARD', 'RAZORPAY_NETBANKING'] &&
+             (!('paymentRef' in data) || (data.paymentRef is string && data.paymentRef.size() <= 120)) &&
+             (!('providerRef' in data) || (data.providerRef is string && data.providerRef.size() <= 120)) &&
+             data.idempotencyKey is string && data.idempotencyKey.size() >= 8 && data.idempotencyKey.size() <= 128 &&
+             data.status in ['INITIATED', 'PENDING', 'SUCCESS', 'FAILED', 'REVERSED'] &&
+             data.mode in ['DEMO_SANDBOX', 'LIVE_VERIFIED'] &&
+             (!('statusMessage' in data) || (data.statusMessage is string && data.statusMessage.size() <= 240)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidWalletLedgerEntry(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.entryType in ['CREDIT_ADD_MONEY', 'DEBIT_RECHARGE', 'CREDIT_REFUND', 'ADMIN_ADJUSTMENT'] &&
+             data.amountPaise is int && data.amountPaise >= 100 && data.amountPaise <= 10000000 &&
+             data.balanceAfterPaise is int && data.balanceAfterPaise >= 0 && data.balanceAfterPaise <= 10000000 &&
+             (!('paymentMethod' in data) || (data.paymentMethod is string && data.paymentMethod.size() <= 40)) &&
+             data.referenceId is string && data.referenceId.size() >= 1 && data.referenceId.size() <= 128 &&
+             data.description is string && data.description.size() >= 1 && data.description.size() <= 200 &&
+             data.mode in ['DEMO_SANDBOX', 'LIVE_VERIFIED'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidCouponOffer(data) {
+      return data.code is string && data.code.size() >= 3 && data.code.size() <= 24 &&
+             data.title is string && data.title.size() >= 2 && data.title.size() <= 80 &&
+             data.description is string && data.description.size() >= 2 && data.description.size() <= 240 &&
+             data.discountPaise is int && data.discountPaise >= 0 && data.discountPaise <= 500000 &&
+             data.minOrderPaise is int && data.minOrderPaise >= 0 && data.minOrderPaise <= 5000000 &&
+             data.serviceScope is string && data.serviceScope.size() >= 2 && data.serviceScope.size() <= 40 &&
+             data.active is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidNotification(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+             data.body is string && data.body.size() >= 1 && data.body.size() <= 300 &&
+             data.category in ['RECHARGE', 'WALLET', 'OFFER', 'SECURITY', 'SUPPORT'] &&
+             data.read is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidRefundRequest(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.rechargeId is string && data.rechargeId.size() >= 1 && data.rechargeId.size() <= 128 &&
+             data.amountPaise is int && data.amountPaise >= 100 && data.amountPaise <= 10000000 &&
+             data.reason is string && data.reason.size() >= 3 && data.reason.size() <= 300 &&
+             data.status in ['REQUESTED', 'APPROVED', 'PROCESSED', 'REJECTED'] &&
+             (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 300)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidSupportTicket(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.subject is string && data.subject.size() >= 3 && data.subject.size() <= 120 &&
+             data.message is string && data.message.size() >= 5 && data.message.size() <= 1000 &&
+             (!('relatedTxId' in data) || (data.relatedTxId is string && data.relatedTxId.size() <= 128)) &&
+             data.status in ['OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED'] &&
+             (!('adminReply' in data) || (data.adminReply is string && data.adminReply.size() <= 1000)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAdminConfig(data) {
+      return data.providerName is string && data.providerName.size() >= 2 && data.providerName.size() <= 60 &&
+             data.sandboxMode is bool &&
+             (!('backendBaseUrl' in data) || (data.backendBaseUrl is string && data.backendBaseUrl.size() <= 200)) &&
+             data.jioCommissionBps is int && data.jioCommissionBps >= 0 && data.jioCommissionBps <= 1500 &&
+             data.airtelCommissionBps is int && data.airtelCommissionBps >= 0 && data.airtelCommissionBps <= 1500 &&
+             data.viCommissionBps is int && data.viCommissionBps >= 0 && data.viCommissionBps <= 1500 &&
+             data.bsnlCommissionBps is int && data.bsnlCommissionBps >= 0 && data.bsnlCommissionBps <= 1500 &&
+             data.utilityFeePaise is int && data.utilityFeePaise >= 0 && data.utilityFeePaise <= 50000 &&
+             data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAuditLog(data) {
+      return data.actorUid is string && data.actorUid.size() >= 1 && data.actorUid.size() <= 128 &&
+             data.actorEmail is string && data.actorEmail.size() >= 3 && data.actorEmail.size() <= 160 &&
+             data.action is string && data.action.size() >= 2 && data.action.size() <= 80 &&
+             data.targetCollection is string && data.targetCollection.size() >= 2 && data.targetCollection.size() <= 80 &&
+             data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128 &&
+             data.details is string && data.details.size() >= 2 && data.details.size() <= 500 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    // --- COLLECTIONS ---
+
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && (request.auth.uid == adminUid || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isOwner(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().walletBalancePaise == 0 &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'email', 'walletBalancePaise', 'phoneVerified', 'kycVerified', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'email', 'phoneNumber', 'walletBalancePaise', 'phoneVerified', 'kycVerified', 'preferredCircle', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt && (
+                         (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phoneNumber', 'walletBalancePaise', 'phoneVerified', 'kycVerified', 'preferredCircle', 'updatedAt'])) ||
+                         (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phoneNumber', 'walletBalancePaise', 'phoneVerified', 'preferredCircle', 'updatedAt']))
+                       );
+
+      allow delete: if false;
+
+      match /notifications/{notifId} {
+        allow get: if isSignedIn() && isValidId(notifId) && (isOwner(userId) || isAdmin());
+        allow list: if isSignedIn() && (isOwner(userId) || isAdmin());
+
+        allow create: if isSignedIn() &&
+                         isValidId(notifId) &&
+                         (isOwner(userId) || isAdmin()) &&
+                         incoming().userId == userId &&
+                         incoming().keys().hasAll(['userId', 'title', 'body', 'category', 'read', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'title', 'body', 'category', 'read', 'createdAt', 'updatedAt']) &&
+                         isValidNotification(incoming());
+
+        allow update: if isSignedIn() &&
+                         isValidId(notifId) &&
+                         isValidNotification(incoming()) &&
+                         (isOwner(userId) || isAdmin()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['read', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidId(notifId) && (isOwner(userId) || isAdmin());
+      }
+    }
+
+    match /recharges/{txId} {
+      allow get: if isSignedIn() && isValidId(txId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(txId) &&
+                       isValidRechargeOrder(incoming()) &&
+                       incoming().keys().hasAll(['userId', 'serviceType', 'operatorName', 'subscriberNumber', 'amountPaise', 'discountPaise', 'payablePaise', 'paymentMethod', 'idempotencyKey', 'status', 'mode', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'serviceType', 'operatorName', 'circle', 'subscriberNumber', 'planTitle', 'amountPaise', 'discountPaise', 'payablePaise', 'couponCode', 'paymentMethod', 'paymentRef', 'providerRef', 'idempotencyKey', 'status', 'mode', 'statusMessage', 'createdAt', 'updatedAt']) && (
+                         isAdmin() ||
+                         (incoming().userId == request.auth.uid && incoming().mode == 'DEMO_SANDBOX' && incoming().status in ['INITIATED', 'PENDING'])
+                       );
+
+      allow update: if isSignedIn() &&
+                       isValidId(txId) &&
+                       isValidRechargeOrder(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().idempotencyKey == existing().idempotencyKey &&
+                       incoming().amountPaise == existing().amountPaise &&
+                       incoming().mode == existing().mode &&
+                       incoming().createdAt == existing().createdAt && (
+                         (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'providerRef', 'paymentRef', 'statusMessage', 'updatedAt'])) ||
+                         (existing().userId == request.auth.uid &&
+                          existing().mode == 'DEMO_SANDBOX' &&
+                          !(existing().status in ['SUCCESS', 'REVERSED']) &&
+                          incoming().status in ['PENDING', 'SUCCESS', 'FAILED'] &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'providerRef', 'paymentRef', 'statusMessage', 'updatedAt']))
+                       );
+
+      allow delete: if false;
+    }
+
+    match /wallet_ledger/{entryId} {
+      allow get: if isSignedIn() && isValidId(entryId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(entryId) &&
+                       isValidWalletLedgerEntry(incoming()) &&
+                       incoming().keys().hasAll(['userId', 'entryType', 'amountPaise', 'balanceAfterPaise', 'referenceId', 'description', 'mode', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'entryType', 'amountPaise', 'balanceAfterPaise', 'paymentMethod', 'referenceId', 'description', 'mode', 'createdAt']) && (
+                         isAdmin() ||
+                         (incoming().userId == request.auth.uid &&
+                          incoming().mode == 'DEMO_SANDBOX' &&
+                          incoming().entryType in ['CREDIT_ADD_MONEY', 'DEBIT_RECHARGE', 'CREDIT_REFUND'])
+                       );
+
+      allow update, delete: if false;
+    }
+
+    match /coupons/{couponId} {
+      allow get, list: if isSignedIn();
+
+      allow create: if isAdmin() &&
+                       isValidId(couponId) &&
+                       isValidCouponOffer(incoming()) &&
+                       incoming().keys().hasAll(['code', 'title', 'description', 'discountPaise', 'minOrderPaise', 'serviceScope', 'active', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['code', 'title', 'description', 'discountPaise', 'minOrderPaise', 'serviceScope', 'active', 'createdAt', 'updatedAt']);
+
+      allow update: if isAdmin() &&
+                       isValidId(couponId) &&
+                       isValidCouponOffer(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['code', 'title', 'description', 'discountPaise', 'minOrderPaise', 'serviceScope', 'active', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(couponId);
+    }
+
+    match /refund_requests/{refundId} {
+      allow get: if isSignedIn() && isValidId(refundId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(refundId) &&
+                       isValidRefundRequest(incoming()) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'REQUESTED' &&
+                       incoming().keys().hasAll(['userId', 'rechargeId', 'amountPaise', 'reason', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'rechargeId', 'amountPaise', 'reason', 'status', 'adminNote', 'createdAt', 'updatedAt']) &&
+                       exists(/databases/$(database)/documents/recharges/$(incoming().rechargeId)) &&
+                       get(/databases/$(database)/documents/recharges/$(incoming().rechargeId)).data.userId == request.auth.uid;
+
+      allow update: if isAdmin() &&
+                       isValidId(refundId) &&
+                       isValidRefundRequest(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().rechargeId == existing().rechargeId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    match /support_tickets/{ticketId} {
+      allow get: if isSignedIn() && isValidId(ticketId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(ticketId) &&
+                       isValidSupportTicket(incoming()) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'OPEN' &&
+                       incoming().keys().hasAll(['userId', 'subject', 'message', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'subject', 'message', 'relatedTxId', 'status', 'adminReply', 'createdAt', 'updatedAt']);
+
+      allow update: if isSignedIn() &&
+                       isValidId(ticketId) &&
+                       isValidSupportTicket(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt && (
+                         (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminReply', 'updatedAt'])) ||
+                         (existing().userId == request.auth.uid &&
+                          existing().status == 'OPEN' &&
+                          incoming().status in ['OPEN', 'CLOSED'] &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['message', 'status', 'updatedAt']))
+                       );
+
+      allow delete: if false;
+    }
+
+    match /admin_config/{configId} {
+      allow get, list: if isAdmin();
+
+      allow create: if isAdmin() &&
+                       isValidId(configId) &&
+                       isValidAdminConfig(incoming()) &&
+                       incoming().keys().hasAll(['providerName', 'sandboxMode', 'jioCommissionBps', 'airtelCommissionBps', 'viCommissionBps', 'bsnlCommissionBps', 'utilityFeePaise', 'updatedBy', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['providerName', 'sandboxMode', 'backendBaseUrl', 'jioCommissionBps', 'airtelCommissionBps', 'viCommissionBps', 'bsnlCommissionBps', 'utilityFeePaise', 'updatedBy', 'updatedAt']);
+
+      allow update: if isAdmin() &&
+                       isValidId(configId) &&
+                       isValidAdminConfig(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['providerName', 'sandboxMode', 'backendBaseUrl', 'jioCommissionBps', 'airtelCommissionBps', 'viCommissionBps', 'bsnlCommissionBps', 'utilityFeePaise', 'updatedBy', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    match /audit_logs/{logId} {
+      allow get, list: if isAdmin();
+
+      allow create: if isAdmin() &&
+                       isValidId(logId) &&
+                       isValidAuditLog(incoming()) &&
+                       incoming().actorUid == request.auth.uid &&
+                       incoming().keys().hasAll(['actorUid', 'actorEmail', 'action', 'targetCollection', 'targetId', 'details', 'createdAt']) &&
+                       incoming().keys().hasOnly(['actorUid', 'actorEmail', 'action', 'targetCollection', 'targetId', 'details', 'createdAt']);
+
+      allow update, delete: if false;
+    }
+  }
+}
